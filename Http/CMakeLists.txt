@@ -59,7 +59,7 @@ else()
     )
     target_compile_options(${PROJECT_NAME}
         PUBLIC
-            ${SPDLOG_CFLAGS}
+            ${SPDLOG_CFLAGS_OTHER}
     )
     target_link_libraries(${PROJECT_NAME}
         ${SPDLOG_LDFLAGS}
