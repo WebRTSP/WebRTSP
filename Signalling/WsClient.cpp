@@ -33,9 +33,8 @@ enum {
 
 struct SessionContextData
 {
-    std::string clientId;
-    std::string agentId;
-    std::string accessToken;
+    const std::string clientId;
+    std::optional<WsClient::AgentCredentials> agentCredentials;
 
     lws* wsi = nullptr;
     bool terminateSession = false;
@@ -68,8 +67,7 @@ struct WsClient::Private final
     void sendResponse(const rtsp::Response*) noexcept;
 
     void connect(const std::string& clientId,
-        const std::string& agentId,
-        const std::string& accessToken) noexcept;
+        const std::optional<AgentCredentials>&) noexcept;
     bool onConnected() noexcept;
     void disconnect() noexcept;
 
@@ -163,12 +161,12 @@ int WsClient::Private::wsCallback(
                 return -1;
             }
 
-            if(!scd.agentId.empty() && !scd.accessToken.empty()) {
+            if(scd.agentCredentials.has_value()) {
                 if(lws_add_http_header_by_name(
                     wsi,
                     reinterpret_cast<const unsigned char*>(webrtsp::AgentIdFieldName),
-                    reinterpret_cast<const unsigned char*>(scd.agentId.c_str()),
-                    static_cast<int>(scd.agentId.size()),
+                    reinterpret_cast<const unsigned char*>(scd.agentCredentials->agentId.c_str()),
+                    static_cast<int>(scd.agentCredentials->agentId.size()),
                     p,
                     end) != 0)
                 {
@@ -179,8 +177,8 @@ int WsClient::Private::wsCallback(
                 if(lws_add_http_header_by_name(
                     wsi,
                     reinterpret_cast<const unsigned char*>(webrtsp::TokenFieldName),
-                    reinterpret_cast<const unsigned char*>(scd.accessToken.c_str()),
-                    static_cast<int>(scd.accessToken.size()),
+                    reinterpret_cast<const unsigned char*>(scd.agentCredentials->accessToken.c_str()),
+                    static_cast<int>(scd.agentCredentials->accessToken.size()),
                     p,
                     end) != 0)
                 {
@@ -205,12 +203,12 @@ int WsClient::Private::wsCallback(
                 sizeof(valueBuffer),
                 webrtsp::AgentIdFieldName,
                 std::string_view(webrtsp::AgentIdFieldName).size()) > 1;
-            if(!hasAgentId && scd.agentId.empty()) {
+            if(!hasAgentId && !scd.agentCredentials.has_value()) {
                 Log()->error("Didn't get Agent ID from server");
                 return -1;
             }
             if(hasAgentId)  {
-                if(!scd.agentId.empty() && valueBuffer != scd.agentId) {
+                if(scd.agentCredentials.has_value() && valueBuffer != scd.agentCredentials->agentId) {
                     Log()->error("Got wrong Agent ID from server");
                     return -1;
                 }
@@ -229,10 +227,11 @@ int WsClient::Private::wsCallback(
                     return -1;
                 }
 
-                scd.agentId = agentId;
-                scd.accessToken = valueBuffer;
+                scd.agentCredentials = AgentCredentials {
+                    .agentId = agentId,
+                    .accessToken = valueBuffer };
             }
-            assert(!scd.agentId.empty() && !scd.accessToken.empty());
+            assert(scd.agentCredentials.has_value());
 
             break;
         }
@@ -245,7 +244,7 @@ int WsClient::Private::wsCallback(
             }
 
             std::unique_ptr<rtsp::Session> session;
-            if(scd.agentId.empty()) {
+            if(!scd.agentCredentials.has_value()) {
                 Log()->info("Connected to server");
 
                 session = sessionFactory->createSession(
@@ -255,12 +254,12 @@ int WsClient::Private::wsCallback(
                 Log()->info(
                     "Connected to server as agent. Client Id: {}, Agent Id: {}",
                     scd.clientId,
-                    scd.agentId);
+                    scd.agentCredentials->agentId);
 
                 session = sessionFactory->createAgentSession(
-                    std::string(std::move(scd.clientId)), // clientId is never used after
-                    std::move(scd.agentId),
-                    std::move(scd.accessToken),
+                    scd.clientId,
+                    scd.agentCredentials->agentId,
+                    scd.agentCredentials->accessToken,
                     [this] (const rtsp::Request* request) { sendRequest(request); },
                     [this] (const rtsp::Response* response) { sendResponse(response); });
             }
@@ -434,8 +433,7 @@ bool WsClient::Private::init(GMainLoop* loop, SSL_CTX* sslContext) noexcept
 
 void WsClient::Private::connect(
     const std::string& clientId,
-    const std::string& agentId,
-    const std::string& accessToken) noexcept
+    const std::optional<AgentCredentials>& agentCredentials) noexcept
 {
     if(connection)
         return;
@@ -450,8 +448,7 @@ void WsClient::Private::connect(
     assert(!sessionContextData);
     sessionContextData = std::make_unique<SessionContextData>(
         clientId,
-        agentId,
-        accessToken);
+        agentCredentials);
     struct lws_client_connect_info connectInfo = {
         .context = contextPtr.get(),
         .address = config.server.c_str(),
@@ -634,20 +631,46 @@ bool WsClient::init(GMainLoop* loop, SSL_CTX* sslContext) noexcept
     return _p->init(loop, sslContext);
 }
 
+const std::string& WsClient::clientId() const noexcept
+{
+    static std::string stub;
+    return _p->sessionContextData ? _p->sessionContextData->clientId : stub;
+}
+
+const std::optional<WsClient::AgentCredentials>&
+WsClient::agentCredentials() const noexcept
+{
+    static std::optional<WsClient::AgentCredentials> stub;
+    return _p->sessionContextData ? _p->sessionContextData->agentCredentials : stub;
+}
+
 void WsClient::connect() noexcept
 {
-    _p->connect({}, {}, {});
+    _p->connect({}, {});
 }
 
 void WsClient::connectAsAgent(
     const std::string& clientId,
-    const std::string& agentId,
-    const std::string& accessToken) noexcept
+    const std::optional<AgentCredentials>& agentCredentials) noexcept
 {
-    _p->connect(clientId, agentId, accessToken);
+    _p->connect(clientId, agentCredentials);
 }
 
 void WsClient::disconnect() noexcept
 {
     _p->disconnect();
+}
+
+WsClient::State WsClient::state() const noexcept
+{
+    if(!_p->connection)
+        return State::Disconnected;
+
+    if(!_p->connected)
+        return State::Connecting;
+
+    if(_p->sessionContextData->terminateSession)
+        return State::Disconnecting;
+
+    return State::Connected;
 }
