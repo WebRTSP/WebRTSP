@@ -11,7 +11,7 @@ struct WebRTCSessionMixin
 
 protected:
     WebRTCSessionMixin(const WebRTCConfigPtr& webRTCConfig) noexcept :
-        _webRTCConfig(webRTCConfig)
+        _webRTCConfig(webRTCConfig ? webRTCConfig : std::make_shared<WebRTCConfig>())
     {}
 
     void setWebRTCConfig(WebRTCConfigPtr&& webRTCConfig) noexcept
