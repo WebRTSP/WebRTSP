@@ -73,7 +73,7 @@ struct WsClient::Private final
 
     WsClient *const owner;
     const std::string trustedCAs;
-    WsClientConfig config;
+    const WsClientConfig config;
     SessionFactory *const sessionFactory;
     WsClient::Callbacks *const callbacks;
 
