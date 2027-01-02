@@ -30,30 +30,38 @@ if(NOT WIN32)
     find_package(PkgConfig REQUIRED)
 endif()
 
-if(ANDROID)
-    if(NOT DEFINED GSTREAMER_ANDROID_ROOT)
+if(NOT DEFINED GSTREAMER_ROOT)
+    if(ANDROID)
         if(NOT DEFINED ENV{GSTREAMER_ANDROID_ROOT})
-           message(FATAL_ERROR "GSTREAMER_ANDROID_ROOT environment variable is not defined")
+            message(FATAL_ERROR "GSTREAMER_ANDROID_ROOT environment variable is not defined")
         endif()
 
         set(GSTREAMER_ANDROID_ROOT $ENV{GSTREAMER_ANDROID_ROOT})
+
+        if(${CMAKE_ANDROID_ARCH_ABI} STREQUAL "x86" OR ${CMAKE_ANDROID_ARCH_ABI} STREQUAL "x86_64")
+            set(GSTREAMER_ANDROID_ARCH ${CMAKE_ANDROID_ARCH_ABI})
+        elseif(${CMAKE_ANDROID_ARCH_ABI} STREQUAL "arm64-v8a")
+            set(GSTREAMER_ANDROID_ARCH arm64)
+        elseif(${CMAKE_ANDROID_ARCH_ABI} STREQUAL "armeabi-v7a")
+            set(GSTREAMER_ANDROID_ARCH armv7)
+        endif()
+
+        set(GSTREAMER_ROOT ${GSTREAMER_ANDROID_ROOT}/${GSTREAMER_ANDROID_ARCH})
+    elseif(WIN32)
+        if(NOT DEFINED ENV{GSTREAMER_1_0_ROOT_MSVC_X86_64})
+            message(FATAL_ERROR "GSTREAMER_1_0_ROOT_MSVC_X86_64 environment variable is not defined")
+        endif()
+
+        set(GSTREAMER_ROOT $ENV{GSTREAMER_1_0_ROOT_MSVC_X86_64})
     endif()
+endif()
 
-    if(${CMAKE_ANDROID_ARCH_ABI} STREQUAL "x86" OR ${CMAKE_ANDROID_ARCH_ABI} STREQUAL "x86_64")
-        set(GSTREAMER_ANDROID_ARCH ${CMAKE_ANDROID_ARCH_ABI})
-    elseif(${CMAKE_ANDROID_ARCH_ABI} STREQUAL "arm64-v8a")
-        set(GSTREAMER_ANDROID_ARCH arm64)
-    elseif(${CMAKE_ANDROID_ARCH_ABI} STREQUAL "armeabi-v7a")
-        set(GSTREAMER_ANDROID_ARCH armv7)
-    endif()
-
-    set(GSTREAMER_ANDROID_ARCH_ROOT ${GSTREAMER_ANDROID_ROOT}/${GSTREAMER_ANDROID_ARCH})
-
+if(ANDROID)
     cmake_path(CONVERT "$ENV{PKG_CONFIG_PATH}" TO_NATIVE_PATH_LIST PKG_CONFIG_PATH NORMALIZE)
 
     list(APPEND PKG_CONFIG_PATH
-        "${GSTREAMER_ANDROID_ARCH_ROOT}/lib/pkgconfig"
-        "${GSTREAMER_ANDROID_ARCH_ROOT}/lib/gstreamer-1.0/pkgconfig"
+        "${GSTREAMER_ROOT}/lib/pkgconfig"
+        "${GSTREAMER_ROOT}/lib/gstreamer-1.0/pkgconfig"
     )
 
     list(REMOVE_DUPLICATES PKG_CONFIG_PATH)
@@ -61,10 +69,25 @@ if(ANDROID)
     cmake_path(CONVERT "${PKG_CONFIG_PATH}" TO_NATIVE_PATH_LIST PKG_CONFIG_PATH)
 
     set(ENV{PKG_CONFIG_PATH} "${PKG_CONFIG_PATH}")
+endif()
 
+if(ANDROID OR WIN32)
     # GStreamer has some libraries (like OpenSSL) embedded
-    list(APPEND CMAKE_PREFIX_PATH "${GSTREAMER_ANDROID_ARCH_ROOT}")
-    list(APPEND CMAKE_FIND_ROOT_PATH "${GSTREAMER_ANDROID_ARCH_ROOT}")
+    list(APPEND CMAKE_PREFIX_PATH "${GSTREAMER_ROOT}")
+    list(APPEND CMAKE_FIND_ROOT_PATH "${GSTREAMER_ROOT}")
+endif()
+
+if(WIN32)
+    set(GLIB_INCLUDE_DIRS
+        "${GSTREAMER_ROOT_DIR}/include/glib-2.0"
+        "${GSTREAMER_ROOT_DIR}/lib/glib-2.0/include"
+    )
+    set(GLIB_LDFLAGS
+        -l"${GSTREAMER_ROOT_DIR}/lib/glib-2.0.lib"
+    )
+else()
+    pkg_search_module(GLIB REQUIRED glib-2.0)
+endif()
 
 if(SOUP_WS_CLIENT_SUPPORT)
     if(WIN32)

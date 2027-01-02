@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.10)
 
 project(Http)
 
-if(NOT WIN32)
+if(NOT ANDROID AND NOT WIN32)
     find_package(PkgConfig REQUIRED)
 endif()
 
@@ -10,20 +10,8 @@ if(NOT ANDROID AND NOT WIN32)
     pkg_search_module(SPDLOG REQUIRED spdlog)
 endif()
 
-if(WIN32)
-    set(GSTREAMER_ROOT_DIR "$ENV{GSTREAMER_1_0_ROOT_MSVC_X86_64}")
-    set(GLIB_INCLUDE_DIRS
-        "${GSTREAMER_ROOT_DIR}/include/glib-2.0"
-        "${GSTREAMER_ROOT_DIR}/lib/glib-2.0/include"
-    )
-    set(GLIB_LDFLAGS
-        -l"${GSTREAMER_ROOT_DIR}/lib/glib-2.0.lib"
-    )
-else()
-    pkg_search_module(GLIB REQUIRED glib-2.0)
-endif()
-
 if(NOT WIN32)
+    pkg_search_module(GLIB REQUIRED glib-2.0)
     pkg_search_module(MICROHTTP REQUIRED libmicrohttpd)
 endif()
 
