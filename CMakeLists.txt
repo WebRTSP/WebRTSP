@@ -79,21 +79,14 @@ endif()
 
 if(WIN32)
     set(GLIB_INCLUDE_DIRS
-        "${GSTREAMER_ROOT_DIR}/include/glib-2.0"
-        "${GSTREAMER_ROOT_DIR}/lib/glib-2.0/include"
+        "${GSTREAMER_ROOT}/include/glib-2.0"
+        "${GSTREAMER_ROOT}/lib/glib-2.0/include"
     )
     set(GLIB_LDFLAGS
-        -l"${GSTREAMER_ROOT_DIR}/lib/glib-2.0.lib"
+        -l"${GSTREAMER_ROOT}/lib/glib-2.0.lib"
     )
 else()
     pkg_search_module(GLIB REQUIRED glib-2.0)
-endif()
-
-if(SOUP_WS_CLIENT_SUPPORT)
-    if(WIN32)
-    else()
-        pkg_search_module(LIBSOUP REQUIRED libsoup-3.0)
-    endif()
 endif()
 
 if(ANDROID OR WIN32)
